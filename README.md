@@ -1,2 +1,15 @@
-# webstudio-order-bot
-Telegram bot for website orders
+# Telegram-бот для заказов на создание сайтов
+
+## Запуск
+1. Установи Python 3.11+.
+2. Создай бота через @BotFather командой `/newbot`, скопируй токен.
+3. Скопируй `.env.example` в `.env` и вставь токен.
+4. Узнай свой Telegram ID (например, через @userinfobot) и укажи его в ADMIN_ID.
+5. В папке проекта выполни:
+   ```bash
+   pip install -r requirements.txt
+   python main.py
+   ```
+6. Открой бота в Telegram и нажми `/start`.
+
+Заявки будут приходить администратору. Не публикуй файл `.env` и никому не отправляй токен.
