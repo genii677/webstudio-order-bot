@@ -62,7 +62,7 @@ async def choose_type(call: CallbackQuery, state: FSMContext):
     await state.update_data(site_type=site_type)
     await state.set_state(OrderForm.budget)
     await call.message.answer(
-        f"Выбран тип: {site_type}\\n\\nКакой у тебя примерный бюджет? (например, 5 000 ₽ или «не знаю»)",
+        f"Выбран тип: {site_type} Какой у тебя примерный бюджет? (например, 5 000 ₽ или «не знаю»)",
         reply_markup=ReplyKeyboardRemove()
     )
     await call.answer()
@@ -138,7 +138,7 @@ async def portfolio(call: CallbackQuery):
 
 @dp.callback_query(F.data == "contact")
 async def contact(call: CallbackQuery):
-    await call.message.answer("👨‍💻 Для связи добавь сюда свой Telegram: @your_username (измени в main.py)")
+    await call.message.answer("👨‍💻 Для связи пишите сюда @relo_business")
     await call.answer()
 
 @dp.message(Command("cancel"))
