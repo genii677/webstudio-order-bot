@@ -109,7 +109,7 @@ async def finalize_order(message: Message, state: FSMContext, contact: str):
         f"📞 Контакт: {contact}"
     )
     if ADMIN_ID:8793263613
-        try:
+       try:
             await bot.send_message(ADMIN_ID, order_text)
         except Exception as e:
             await message.answer("Не получилось передать заявку администратору. Попробуй позже.")
