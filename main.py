@@ -45,8 +45,8 @@ def types_menu():
 async def start(message: Message, state: FSMContext):
     await state.clear()
     await message.answer(
-        "👋 Привет! Это WEB STUDIO\\n\\n"
-        "Помогаю оформить заказ на создание сайта.\\n"
+        "👋 Привет! Это WEB STUDIO"
+        "Помогаю оформить заказ на создание сайта."
         "Выбери действие:",
         reply_markup=main_menu()
     )
