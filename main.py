@@ -182,13 +182,13 @@ async def telegram_webhook(request):
         return web.Response(text="ok")
     except Exception as exc:
         # A blocked user or expired Telegram callback must not cause webhook HTTP 500.
-        logging.error("Webhook update failed: %s", type(exc).__name__)
+        logging.exception("Webhook update failed: %s", str(exc))
         return web.Response(text="ok")
 
 async def on_startup(app):
     me = await bot.get_me()
     webhook_url = BASE_URL.rstrip("/") + WEBHOOK_PATH
-    await bot.set_webhook(webhook_url)
+    await bot.set_webhook(webhook_url, drop_pending_updates=True)
     info = await bot.get_webhook_info()
     logging.info("BOT identity verified: id=%s username=@%s", me.id, me.username)
     logging.info("Webhook registered: url=%s pending_updates=%s last_error=%s",
