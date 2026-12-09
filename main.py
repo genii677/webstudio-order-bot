@@ -1,6 +1,7 @@
 import os
 import logging
 import asyncio
+from pathlib import Path
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -173,6 +174,18 @@ async def order_decision(callback: CallbackQuery):
             logging.warning("Could not edit admin order message: %s", type(exc).__name__)
 
 
+async def portfolio_page(request):
+    return web.FileResponse(Path(__file__).parent / "portfolio.html")
+
+async def shop_page(request):
+    return web.FileResponse(Path(__file__).parent / "shop.html")
+
+async def cars_page(request):
+    return web.FileResponse(Path(__file__).parent / "cars.html")
+
+async def agency_page(request):
+    return web.FileResponse(Path(__file__).parent / "agency.html")
+
 async def health(request):
     return web.Response(text="WebStudio bot is running")
 
@@ -211,6 +224,10 @@ async def on_cleanup(app):
 
 app = web.Application()
 app.router.add_get("/", health)
+app.router.add_get("/portfolio", portfolio_page)
+app.router.add_get("/shop", shop_page)
+app.router.add_get("/cars", cars_page)
+app.router.add_get("/agency", agency_page)
 app.router.add_post(WEBHOOK_PATH, telegram_webhook)
 app.on_startup.append(on_startup)
 app.on_cleanup.append(on_cleanup)
