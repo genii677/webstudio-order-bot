@@ -46,8 +46,8 @@ async def start(message: Message, state: FSMContext):
     logging.info("START received: user_id=%s chat_id=%s message_id=%s chat_type=%s",
                  user_id, chat_id, message.message_id, message.chat.type)
     await state.clear()
-    text = ("👋 Привет! Добро пожаловать в WebStudio!\\n\\n"
-            "Помогаем с сайтами, дизайном и цифровыми проектами.\\n"
+    text = ("👋 Привет! Добро пожаловать в WebStudio!\n\n"
+            "Помогаем с сайтами, дизайном и цифровыми проектами.\n"
             "Выбери услугу ниже:")
     try:
         sent = await bot.send_message(chat_id=chat_id, text=text, reply_markup=main_keyboard())
