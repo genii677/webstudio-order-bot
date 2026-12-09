@@ -87,8 +87,8 @@ async def get_budget(message: Message, state: FSMContext):
             f"💰 Бюджет: {message.text.strip()[:300]}\n"
             f"🆔 Telegram ID: {message.from_user.id}\n📨 Username: {username}")
     kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Принять", callback_data="order_accept"),
-        InlineKeyboardButton(text="❌ Отклонить", callback_data="order_reject")]])
+        InlineKeyboardButton(text="✅ Принять", callback_data=f"order_decision_accept_{message.from_user.id}"),
+        InlineKeyboardButton(text="❌ Отклонить", callback_data=f"order_decision_reject_{message.from_user.id}")]])
     try:
         await bot.send_message(ADMIN_ID, text, reply_markup=kb)
         await message.answer("✅ Заявка отправлена! Мы свяжемся с тобой.\n\nНовая заявка: /start")
@@ -97,15 +97,30 @@ async def get_budget(message: Message, state: FSMContext):
         await message.answer("⚠️ Не получилось доставить заявку. Попробуй позже.")
     await state.clear()
 
-@dp.callback_query(F.data.in_({"order_accept", "order_reject"}))
+@dp.callback_query(F.data.startswith("order_decision_"))
 async def order_decision(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
         await callback.answer("Нет доступа!", show_alert=True)
         return
-    status = "✅ ЗАЯВКА ПРИНЯТА" if callback.data == "order_accept" else "❌ ЗАЯВКА ОТКЛОНЕНА"
+    try:
+        _, _, decision, customer_id = callback.data.split("_", 3)
+        customer_id = int(customer_id)
+    except (ValueError, AttributeError):
+        await callback.answer("Некорректная кнопка заявки", show_alert=True)
+        return
+    accepted = decision == "accept"
+    status = "✅ ЗАЯВКА ПРИНЯТА" if accepted else "❌ ЗАЯВКА ОТКЛОНЕНА"
+    customer_text = ("🎉 Отличные новости! Твоя заявка в WebStudio принята. Мы скоро свяжемся с тобой." if accepted
+                     else "❌ К сожалению, твоя заявка в WebStudio отклонена. Спасибо за обращение.")
+    try:
+        await bot.send_message(customer_id, customer_text)
+        notify_status = "📨 Клиенту отправлено уведомление."
+    except Exception:
+        logging.exception("Could not notify customer %s", customer_id)
+        notify_status = "⚠️ Не удалось отправить уведомление клиенту (возможно, бот заблокирован)."
     if callback.message:
-        await callback.message.edit_text((callback.message.text or "") + "\n\n" + status)
-    await callback.answer("Готово")
+        await callback.message.edit_text((callback.message.text or "") + "\n\n" + status + "\n" + notify_status)
+    await callback.answer("Статус отправлен клиенту")
 
 async def health(request):
     return web.Response(text="WebStudio bot is running")
