@@ -102,25 +102,41 @@ async def order_decision(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
         await callback.answer("Нет доступа!", show_alert=True)
         return
-    try:
-        _, _, decision, customer_id = callback.data.split("_", 3)
-        customer_id = int(customer_id)
-    except (ValueError, AttributeError):
+
+    # Format of button payload: order_decision_accept_<telegram_user_id>
+    payload = (callback.data or "").removeprefix("order_decision_")
+    decision, separator, raw_customer_id = payload.partition("_")
+    if not separator or decision not in {"accept", "reject"}:
+        logging.error("Malformed order decision payload: %r", callback.data)
         await callback.answer("Некорректная кнопка заявки", show_alert=True)
         return
+    try:
+        customer_id = int(raw_customer_id)
+    except ValueError:
+        logging.error("Invalid customer ID in order decision: %r", raw_customer_id)
+        await callback.answer("Некорректный ID клиента", show_alert=True)
+        return
+
     accepted = decision == "accept"
     status = "✅ ЗАЯВКА ПРИНЯТА" if accepted else "❌ ЗАЯВКА ОТКЛОНЕНА"
-    customer_text = ("🎉 Отличные новости! Твоя заявка в WebStudio принята. Мы скоро свяжемся с тобой." if accepted
-                     else "❌ К сожалению, твоя заявка в WebStudio отклонена. Спасибо за обращение.")
+    customer_text = (
+        "🎉 Отличные новости! Твоя заявка в WebStudio принята. Мы скоро свяжемся с тобой."
+        if accepted else
+        "❌ К сожалению, твоя заявка в WebStudio отклонена. Спасибо за обращение."
+    )
     try:
-        await bot.send_message(customer_id, customer_text)
+        sent = await bot.send_message(chat_id=customer_id, text=customer_text)
+        logging.info("Customer notification delivered: customer_id=%s message_id=%s decision=%s",
+                     customer_id, sent.message_id, decision)
         notify_status = "📨 Клиенту отправлено уведомление."
-    except Exception:
-        logging.exception("Could not notify customer %s", customer_id)
-        notify_status = "⚠️ Не удалось отправить уведомление клиенту (возможно, бот заблокирован)."
+        answer_text = "Уведомление клиенту отправлено"
+    except Exception as exc:
+        logging.exception("Telegram failed to notify customer_id=%s decision=%s", customer_id, decision)
+        notify_status = f"⚠️ Telegram не доставил сообщение клиенту: {type(exc).__name__}."
+        answer_text = "Не удалось отправить клиенту — смотри статус в заявке"
     if callback.message:
         await callback.message.edit_text((callback.message.text or "") + "\n\n" + status + "\n" + notify_status)
-    await callback.answer("Статус отправлен клиенту")
+    await callback.answer(answer_text, show_alert=not answer_text.startswith("Уведомление"))
 
 async def health(request):
     return web.Response(text="WebStudio bot is running")
