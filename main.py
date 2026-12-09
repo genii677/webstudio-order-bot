@@ -123,13 +123,13 @@ async def order_decision(callback: CallbackQuery):
     decision, separator, raw_customer_id = payload.partition("_")
     if not separator or decision not in {"accept", "reject"}:
         logging.error("Malformed order decision payload: %r", callback.data)
-        await callback.answer("Некорректная кнопка заявки", show_alert=True)
+        logging.warning("Invalid decision callback received")
         return
     try:
         customer_id = int(raw_customer_id)
     except ValueError:
         logging.error("Invalid customer ID in order decision: %r", raw_customer_id)
-        await callback.answer("Некорректный ID клиента", show_alert=True)
+        logging.warning("Invalid customer ID in decision callback")
         return
 
     accepted = decision == "accept"
@@ -164,9 +164,9 @@ async def telegram_webhook(request):
         update = Update.model_validate(await request.json(), context={"bot": bot})
         await dp.feed_update(bot, update)
         return web.Response(text="ok")
-    except Exception:
-        logging.exception("Webhook update failed")
-        # Always acknowledge Telegram updates; errors are logged for diagnosis.
+    except Exception as exc:
+        # A blocked user or expired Telegram callback must not cause webhook HTTP 500.
+        logging.error("Webhook update failed: %s", type(exc).__name__)
         return web.Response(text="ok")
 
 async def on_startup(app):
