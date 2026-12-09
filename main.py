@@ -42,25 +42,33 @@ class OrderState(StatesGroup):
 @dp.message(CommandStart())
 async def start(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer("👋 Привет! Добро пожаловать в WebStudio!\n\nПомогаем с сайтами, дизайном и цифровыми проектами.\nВыбери услугу ниже:", reply_markup=main_keyboard())
+    try:
+        await message.answer("👋 Привет! Добро пожаловать в WebStudio!\n\nПомогаем с сайтами, дизайном и цифровыми проектами.\nВыбери услугу ниже:", reply_markup=main_keyboard())
+    except Exception as exc:
+        logging.warning("Could not send /start to user_id=%s: %s", message.from_user.id, type(exc).__name__)
 
 @dp.callback_query(F.data == "about")
 async def about(callback: CallbackQuery):
-    await callback.message.answer("💼 WebStudio\n\nСоздаём сайты, дизайн и помогаем с цифровыми задачами.\nЧтобы оставить заявку, выбери услугу в меню /start.", reply_markup=main_keyboard())
-    await callback.answer()
+    await safe_callback_answer(callback)
+    try:
+        await callback.message.answer("💼 WebStudio\n\nСоздаём сайты, дизайн и помогаем с цифровыми задачами.\nЧтобы оставить заявку, выбери услугу в меню /start.", reply_markup=main_keyboard())
+    except Exception as exc:
+        logging.warning("Could not send about message to user_id=%s: %s", callback.from_user.id, type(exc).__name__)
 
 @dp.callback_query(F.data.startswith("service_"))
 async def choose_service(callback: CallbackQuery, state: FSMContext):
     key = callback.data.removeprefix("service_")
     service = SERVICES.get(key)
+    await safe_callback_answer(callback)
     if not service:
-        await callback.answer("Неизвестная услуга", show_alert=True)
         return
     await state.clear()
     await state.update_data(service=service)
-    await callback.message.answer(f"Выбрано: {service}\n\n👤 Как тебя зовут?")
-    await state.set_state(OrderState.name)
-    await callback.answer()
+    try:
+        await callback.message.answer(f"Выбрано: {service}\n\n👤 Как тебя зовут?")
+        await state.set_state(OrderState.name)
+    except Exception as exc:
+        logging.warning("Could not start order flow for user_id=%s: %s", callback.from_user.id, type(exc).__name__)
 
 @dp.message(OrderState.name)
 async def get_name(message: Message, state: FSMContext):
@@ -106,8 +114,8 @@ async def get_budget(message: Message, state: FSMContext):
 
 @dp.callback_query(F.data.startswith("order_decision_"))
 async def order_decision(callback: CallbackQuery):
+    await safe_callback_answer(callback)
     if callback.from_user.id != ADMIN_ID:
-        await callback.answer("Нет доступа!", show_alert=True)
         return
 
     # Format of button payload: order_decision_accept_<telegram_user_id>
@@ -142,7 +150,10 @@ async def order_decision(callback: CallbackQuery):
         notify_status = f"⚠️ Telegram не доставил сообщение клиенту: {type(exc).__name__}."
         answer_text = "Не удалось отправить клиенту — смотри статус в заявке"
     if callback.message:
-        await callback.message.edit_text((callback.message.text or "") + "\n\n" + status + "\n" + notify_status)
+        try:
+            await callback.message.edit_text((callback.message.text or "") + "\n\n" + status + "\n" + notify_status)
+        except Exception as exc:
+            logging.warning("Could not edit admin order message: %s", type(exc).__name__)
 
 
 async def health(request):
@@ -155,7 +166,8 @@ async def telegram_webhook(request):
         return web.Response(text="ok")
     except Exception:
         logging.exception("Webhook update failed")
-        # Acknowledge webhook to Telegram so expired callback updates are not endlessly retried.\n        return web.Response(text="ok")
+        # Always acknowledge Telegram updates; errors are logged for diagnosis.
+        return web.Response(text="ok")
 
 async def on_startup(app):
     await bot.set_webhook(BASE_URL.rstrip("/") + WEBHOOK_PATH)
