@@ -1,34 +1,30 @@
 import os
-import asyncio
-
+import logging
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import (
-    Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup
-)
+from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from aiogram.filters import CommandStart
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
 
+logging.basicConfig(level=logging.INFO)
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+PORT = int(os.getenv("PORT", "10000"))
+BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://webstudio-order-bot.onrender.com")
+WEBHOOK_PATH = "/telegram/webhook"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
+SERVICES = {"site": "🌐 Заказать сайт", "design": "🎨 Дизайн", "other": "⚙️ Другое"}
 
-SERVICES = {
-    "site": "🌐 Заказать сайт",
-    "design": "🎨 Дизайн",
-    "other": "⚙️ Другое",
-}
-
-def services_keyboard():
+def main_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text=SERVICES["site"], callback_data="service_site"),
-            InlineKeyboardButton(text=SERVICES["design"], callback_data="service_design"),
-        ],
+        [InlineKeyboardButton(text=SERVICES["site"], callback_data="service_site")],
+        [InlineKeyboardButton(text=SERVICES["design"], callback_data="service_design")],
         [InlineKeyboardButton(text=SERVICES["other"], callback_data="service_other")],
+        [InlineKeyboardButton(text="ℹ️ О студии", callback_data="about")],
     ])
 
 class OrderState(StatesGroup):
@@ -39,17 +35,17 @@ class OrderState(StatesGroup):
 @dp.message(CommandStart())
 async def start(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer(
-        "👋 Привет! Добро пожаловать в WebStudio!\n\n"
-        "Здесь можно заказать сайт, дизайн или другую услугу.\n"
-        "👇 Выбери, что тебе нужно:",
-        reply_markup=services_keyboard(),
-    )
+    await message.answer("👋 Привет! Добро пожаловать в WebStudio!\n\nПомогаем с сайтами, дизайном и цифровыми проектами.\nВыбери услугу ниже:", reply_markup=main_keyboard())
+
+@dp.callback_query(F.data == "about")
+async def about(callback: CallbackQuery):
+    await callback.message.answer("💼 WebStudio\n\nСоздаём сайты, дизайн и помогаем с цифровыми задачами.\nЧтобы оставить заявку, выбери услугу в меню /start.", reply_markup=main_keyboard())
+    await callback.answer()
 
 @dp.callback_query(F.data.startswith("service_"))
 async def choose_service(callback: CallbackQuery, state: FSMContext):
-    service_key = callback.data.removeprefix("service_")
-    service = SERVICES.get(service_key)
+    key = callback.data.removeprefix("service_")
+    service = SERVICES.get(key)
     if not service:
         await callback.answer("Неизвестная услуга", show_alert=True)
         return
@@ -64,7 +60,7 @@ async def get_name(message: Message, state: FSMContext):
     if not message.text:
         await message.answer("Напиши имя текстом.")
         return
-    await state.update_data(name=message.text)
+    await state.update_data(name=message.text.strip()[:100])
     await message.answer("📝 Опиши, что именно тебе нужно:")
     await state.set_state(OrderState.description)
 
@@ -73,7 +69,7 @@ async def get_description(message: Message, state: FSMContext):
     if not message.text:
         await message.answer("Напиши описание текстом.")
         return
-    await state.update_data(description=message.text)
+    await state.update_data(description=message.text.strip()[:3000])
     await message.answer("💰 Какой у тебя бюджет? (можно написать «пока не знаю»)")
     await state.set_state(OrderState.budget)
 
@@ -82,52 +78,64 @@ async def get_budget(message: Message, state: FSMContext):
     if not message.text:
         await message.answer("Напиши бюджет текстом.")
         return
-
     data = await state.get_data()
-    order_text = (
-        "🆕 НОВАЯ ЗАЯВКА WebStudio\n\n"
-        f"🧩 Услуга: {data.get('service', 'не указана')}\n"
-        f"👤 Имя: {data['name']}\n"
-        f"📝 Описание: {data['description']}\n"
-        f"💰 Бюджет: {message.text}\n"
-        f"🆔 Telegram ID: {message.from_user.id}\n"
-        f"📨 Username: @{message.from_user.username or 'не указан'}"
-    )
-    admin_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+    username = f"@{message.from_user.username}" if message.from_user.username else "не указан"
+    text = ("🆕 НОВАЯ ЗАЯВКА WebStudio\n\n"
+            f"🧩 Услуга: {data.get('service', 'не указана')}\n"
+            f"👤 Имя: {data.get('name', 'не указано')}\n"
+            f"📝 Описание: {data.get('description', 'не указано')}\n"
+            f"💰 Бюджет: {message.text.strip()[:300]}\n"
+            f"🆔 Telegram ID: {message.from_user.id}\n📨 Username: {username}")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="✅ Принять", callback_data="order_accept"),
-        InlineKeyboardButton(text="❌ Отклонить", callback_data="order_reject"),
-    ]])
-    await bot.send_message(ADMIN_ID, order_text, reply_markup=admin_keyboard)
-    await message.answer(
-        "✅ Заявка отправлена!\n\nМы свяжемся с тобой в ближайшее время.\n"
-        "Для новой заявки нажми /start."
-    )
+        InlineKeyboardButton(text="❌ Отклонить", callback_data="order_reject")]])
+    try:
+        await bot.send_message(ADMIN_ID, text, reply_markup=kb)
+        await message.answer("✅ Заявка отправлена! Мы свяжемся с тобой.\n\nНовая заявка: /start")
+    except Exception:
+        logging.exception("Could not send order to admin")
+        await message.answer("⚠️ Не получилось доставить заявку. Попробуй позже.")
     await state.clear()
 
-@dp.callback_query(F.data == "order_accept")
-async def order_accept(callback: CallbackQuery):
+@dp.callback_query(F.data.in_({"order_accept", "order_reject"}))
+async def order_decision(callback: CallbackQuery):
     if callback.from_user.id != ADMIN_ID:
         await callback.answer("Нет доступа!", show_alert=True)
         return
+    status = "✅ ЗАЯВКА ПРИНЯТА" if callback.data == "order_accept" else "❌ ЗАЯВКА ОТКЛОНЕНА"
     if callback.message:
-        await callback.message.edit_text(callback.message.text + "\n\n✅ ЗАЯВКА ПРИНЯТА")
-    await callback.answer("Заявка принята!")
+        await callback.message.edit_text((callback.message.text or "") + "\n\n" + status)
+    await callback.answer("Готово")
 
-@dp.callback_query(F.data == "order_reject")
-async def order_reject(callback: CallbackQuery):
-    if callback.from_user.id != ADMIN_ID:
-        await callback.answer("Нет доступа!", show_alert=True)
-        return
-    if callback.message:
-        await callback.message.edit_text(callback.message.text + "\n\n❌ ЗАЯВКА ОТКЛОНЕНА")
-    await callback.answer("Заявка отклонена!")
+async def health(request):
+    return web.Response(text="WebStudio bot is running")
 
-async def main():
-    if not BOT_TOKEN:
-        raise ValueError("BOT_TOKEN не задан")
-    if not ADMIN_ID:
-        raise ValueError("ADMIN_ID не задан")
-    await dp.start_polling(bot)
+async def telegram_webhook(request):
+    try:
+        update = Update.model_validate(await request.json(), context={"bot": bot})
+        await dp.feed_update(bot, update)
+        return web.Response(text="ok")
+    except Exception:
+        logging.exception("Webhook update failed")
+        return web.Response(status=500, text="error")
+
+async def on_startup(app):
+    await bot.set_webhook(BASE_URL.rstrip("/") + WEBHOOK_PATH)
+    logging.info("Telegram webhook registered")
+
+async def on_cleanup(app):
+    await bot.delete_webhook()
+    await bot.session.close()
+
+app = web.Application()
+app.router.add_get("/", health)
+app.router.add_post(WEBHOOK_PATH, telegram_webhook)
+app.on_startup.append(on_startup)
+app.on_cleanup.append(on_cleanup)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    if not BOT_TOKEN:
+        raise RuntimeError("BOT_TOKEN не задан в Render Environment")
+    if not ADMIN_ID:
+        raise RuntimeError("ADMIN_ID не задан в Render Environment")
+    web.run_app(app, host="0.0.0.0", port=PORT)
