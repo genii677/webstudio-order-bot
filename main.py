@@ -40,13 +40,28 @@ class OrderState(StatesGroup):
 
 @dp.message(F.text.startswith("/start"))
 async def start(message: Message, state: FSMContext):
-    logging.info("Received /start from user_id=%s", message.from_user.id)
+    user_id = message.from_user.id if message.from_user else 0
+    chat_id = message.chat.id
+    logging.info("START received: user_id=%s chat_id=%s message_id=%s chat_type=%s",
+                 user_id, chat_id, message.message_id, message.chat.type)
     await state.clear()
+    text = ("👋 Привет! Добро пожаловать в WebStudio!\\n\\n"
+            "Помогаем с сайтами, дизайном и цифровыми проектами.\\n"
+            "Выбери услугу ниже:")
     try:
-        await message.answer("👋 Привет! Добро пожаловать в WebStudio!\n\nПомогаем с сайтами, дизайном и цифровыми проектами.\nВыбери услугу ниже:", reply_markup=main_keyboard())
-        logging.info("Sent /start menu to user_id=%s", message.from_user.id)
-    except Exception:
-        logging.exception("Could not send /start to user_id=%s", message.from_user.id)
+        sent = await bot.send_message(chat_id=chat_id, text=text, reply_markup=main_keyboard())
+        logging.info("START reply SENT: user_id=%s chat_id=%s sent_message_id=%s",
+                     user_id, chat_id, sent.message_id)
+    except Exception as exc:
+        logging.exception("START reply FAILED: user_id=%s chat_id=%s error=%s",
+                         user_id, chat_id, str(exc))
+        # Try a plain text fallback, without inline keyboard.
+        try:
+            sent = await bot.send_message(chat_id=chat_id,
+                                          text="Бот получил /start, но меню не загрузилось. Напиши /start ещё раз.")
+            logging.info("START fallback SENT: chat_id=%s sent_message_id=%s", chat_id, sent.message_id)
+        except Exception as fallback_exc:
+            logging.exception("START fallback FAILED: chat_id=%s error=%s", chat_id, str(fallback_exc))
 
 @dp.callback_query(F.data == "about")
 async def about(callback: CallbackQuery):
@@ -171,8 +186,19 @@ async def telegram_webhook(request):
         return web.Response(text="ok")
 
 async def on_startup(app):
-    await bot.set_webhook(BASE_URL.rstrip("/") + WEBHOOK_PATH)
-    logging.info("Telegram webhook registered")
+    me = await bot.get_me()
+    webhook_url = BASE_URL.rstrip("/") + WEBHOOK_PATH
+    await bot.set_webhook(webhook_url)
+    info = await bot.get_webhook_info()
+    logging.info("BOT identity verified: id=%s username=@%s", me.id, me.username)
+    logging.info("Webhook registered: url=%s pending_updates=%s last_error=%s",
+                 info.url, info.pending_update_count, info.last_error_message)
+    # A direct startup diagnostic to the configured admin validates private-message delivery.
+    try:
+        ping = await bot.send_message(ADMIN_ID, "🟢 WebStudio Bot запущен. Проверка связи: отправь /start боту.")
+        logging.info("Admin startup ping delivered: admin_id=%s message_id=%s", ADMIN_ID, ping.message_id)
+    except Exception as exc:
+        logging.exception("Admin startup ping FAILED: admin_id=%s error=%s", ADMIN_ID, str(exc))
 
 async def on_cleanup(app):
     await bot.delete_webhook()
