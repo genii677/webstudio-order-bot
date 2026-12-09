@@ -18,7 +18,7 @@ WEBHOOK_PATH = "/telegram/webhook"
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
-SERVICES = {"site": "🌐 Заказать сайт", "design": "🎨 Дизайн", "other": "⚙️ Другое"}
+SERVICES = {"site": "🌐 Заказать сайт"}
 
 async def safe_callback_answer(callback: CallbackQuery, text=None, show_alert=False):
     try:
@@ -30,8 +30,7 @@ async def safe_callback_answer(callback: CallbackQuery, text=None, show_alert=Fa
 def main_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=SERVICES["site"], callback_data="service_site")],
-        [InlineKeyboardButton(text=SERVICES["design"], callback_data="service_design")],
-        [InlineKeyboardButton(text=SERVICES["other"], callback_data="service_other")],
+        [InlineKeyboardButton(text="🗂 Портфолио", url=f"{BASE_URL}/portfolio")],
         [InlineKeyboardButton(text="ℹ️ О студии", callback_data="about")],
     ])
 
@@ -48,8 +47,8 @@ async def start(message: Message, state: FSMContext):
                  user_id, chat_id, message.message_id, message.chat.type)
     await state.clear()
     text = ("👋 Привет! Добро пожаловать в WebStudio!\n\n"
-            "Помогаем с сайтами, дизайном и цифровыми проектами.\n"
-            "Выбери услугу ниже:")
+            "Закажи сайт или посмотри наше портфолио.\n"
+            "Выбери действие ниже:")
     try:
         sent = await bot.send_message(chat_id=chat_id, text=text, reply_markup=main_keyboard())
         logging.info("START reply SENT: user_id=%s chat_id=%s sent_message_id=%s",
@@ -200,26 +199,24 @@ async def telegram_webhook(request):
         return web.Response(text="ok")
 
 async def on_startup(app):
-    # Brainy reliability switch: use Telegram long polling, not webhook delivery.
-    # This removes the Render webhook/proxy path from the update flow.
+    # Render web service runs a single webhook receiver. Avoid getUpdates polling,
+    # which can collide during deploy rollouts when old/new instances overlap.
     me = await bot.get_me()
-    await bot.delete_webhook(drop_pending_updates=True)
+    webhook_url = f"{BASE_URL}{WEBHOOK_PATH}"
+    await bot.set_webhook(
+        url=webhook_url,
+        allowed_updates=dp.resolve_used_update_types(),
+        drop_pending_updates=False,
+    )
     logging.info("BOT identity verified: id=%s username=@%s", me.id, me.username)
+    logging.info("Telegram webhook registered: %s", webhook_url)
     try:
-        ping = await bot.send_message(ADMIN_ID, "🟢 WebStudio Bot запущен через polling. Отправь /start.")
+        ping = await bot.send_message(ADMIN_ID, "🟢 WebStudio Bot запущен. Отправь /start.")
         logging.info("Admin startup ping delivered: admin_id=%s message_id=%s", ADMIN_ID, ping.message_id)
     except Exception as exc:
         logging.exception("Admin startup ping FAILED: admin_id=%s error=%s", ADMIN_ID, str(exc))
-    app["polling_task"] = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
 
 async def on_cleanup(app):
-    task = app.get("polling_task")
-    if task:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
     await bot.session.close()
 
 app = web.Application()
