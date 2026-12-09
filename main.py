@@ -3,7 +3,6 @@ import logging
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
-from aiogram.filters import CommandStart
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -39,13 +38,15 @@ class OrderState(StatesGroup):
     description = State()
     budget = State()
 
-@dp.message(CommandStart())
+@dp.message(F.text.startswith("/start"))
 async def start(message: Message, state: FSMContext):
+    logging.info("Received /start from user_id=%s", message.from_user.id)
     await state.clear()
     try:
         await message.answer("👋 Привет! Добро пожаловать в WebStudio!\n\nПомогаем с сайтами, дизайном и цифровыми проектами.\nВыбери услугу ниже:", reply_markup=main_keyboard())
-    except Exception as exc:
-        logging.warning("Could not send /start to user_id=%s: %s", message.from_user.id, type(exc).__name__)
+        logging.info("Sent /start menu to user_id=%s", message.from_user.id)
+    except Exception:
+        logging.exception("Could not send /start to user_id=%s", message.from_user.id)
 
 @dp.callback_query(F.data == "about")
 async def about(callback: CallbackQuery):
