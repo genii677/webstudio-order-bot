@@ -1,5 +1,6 @@
 import os
 import logging
+import asyncio
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -186,22 +187,26 @@ async def telegram_webhook(request):
         return web.Response(text="ok")
 
 async def on_startup(app):
+    # Brainy reliability switch: use Telegram long polling, not webhook delivery.
+    # This removes the Render webhook/proxy path from the update flow.
     me = await bot.get_me()
-    webhook_url = BASE_URL.rstrip("/") + WEBHOOK_PATH
-    await bot.set_webhook(webhook_url, drop_pending_updates=True)
-    info = await bot.get_webhook_info()
+    await bot.delete_webhook(drop_pending_updates=True)
     logging.info("BOT identity verified: id=%s username=@%s", me.id, me.username)
-    logging.info("Webhook registered: url=%s pending_updates=%s last_error=%s",
-                 info.url, info.pending_update_count, info.last_error_message)
-    # A direct startup diagnostic to the configured admin validates private-message delivery.
     try:
-        ping = await bot.send_message(ADMIN_ID, "🟢 WebStudio Bot запущен. Проверка связи: отправь /start боту.")
+        ping = await bot.send_message(ADMIN_ID, "🟢 WebStudio Bot запущен через polling. Отправь /start.")
         logging.info("Admin startup ping delivered: admin_id=%s message_id=%s", ADMIN_ID, ping.message_id)
     except Exception as exc:
         logging.exception("Admin startup ping FAILED: admin_id=%s error=%s", ADMIN_ID, str(exc))
+    app["polling_task"] = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
 
 async def on_cleanup(app):
-    await bot.delete_webhook()
+    task = app.get("polling_task")
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
     await bot.session.close()
 
 app = web.Application()
