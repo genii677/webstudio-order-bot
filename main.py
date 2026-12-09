@@ -31,6 +31,7 @@ def main_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=SERVICES["site"], callback_data="service_site")],
         [InlineKeyboardButton(text="🗂 Портфолио", url=f"{BASE_URL}/portfolio")],
+        [InlineKeyboardButton(text="⭐ Отзывы", url="https://t.me/webzo_feedback")],
         [InlineKeyboardButton(text="ℹ️ О студии", callback_data="about")],
     ])
 
