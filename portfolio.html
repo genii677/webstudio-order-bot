@@ -22,5 +22,5 @@
 <script>
 const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target)}}),{threshold:.12});
 document.querySelectorAll('.reveal,.reveal-left').forEach(el=>observer.observe(el));
-const heroImg=document.querySelector('.heroimg img');window.addEventListener('scroll',()=>{if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const y=window.scrollY;heroImg.style.transform='scale(1.05) translateY('+Math.min(y*.08,45)+'px)';},{passive:true});
+
 </script></body></html>
