@@ -19,6 +19,13 @@ bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 SERVICES = {"site": "🌐 Заказать сайт", "design": "🎨 Дизайн", "other": "⚙️ Другое"}
 
+async def safe_callback_answer(callback: CallbackQuery, text=None, show_alert=False):
+    try:
+        await callback.answer(text, show_alert=show_alert)
+    except Exception as exc:
+        # Telegram may expire callback query IDs; don't let this break the webhook.
+        logging.warning("Could not answer callback query: %s", type(exc).__name__)
+
 def main_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=SERVICES["site"], callback_data="service_site")],
@@ -136,7 +143,7 @@ async def order_decision(callback: CallbackQuery):
         answer_text = "Не удалось отправить клиенту — смотри статус в заявке"
     if callback.message:
         await callback.message.edit_text((callback.message.text or "") + "\n\n" + status + "\n" + notify_status)
-    await callback.answer(answer_text, show_alert=not answer_text.startswith("Уведомление"))
+
 
 async def health(request):
     return web.Response(text="WebStudio bot is running")
@@ -148,7 +155,7 @@ async def telegram_webhook(request):
         return web.Response(text="ok")
     except Exception:
         logging.exception("Webhook update failed")
-        return web.Response(status=500, text="error")
+        # Acknowledge webhook to Telegram so expired callback updates are not endlessly retried.\n        return web.Response(text="ok")
 
 async def on_startup(app):
     await bot.set_webhook(BASE_URL.rstrip("/") + WEBHOOK_PATH)
