@@ -131,10 +131,36 @@ async def start(message: Message, state: FSMContext):
 @dp.callback_query(F.data == "about")
 async def about(callback: CallbackQuery):
     await safe_callback_answer(callback)
+    caption = (
+        "💼 WEBZO — студия создания сайтов\n\n"
+        "Создаём современные сайты для бизнеса: лендинги, сайты-визитки и многостраничные проекты. "
+        "Продумываем дизайн, адаптацию под телефон и удобные способы связи с клиентами.\n\n"
+        "✨ Наша цель — помочь вашему бизнесу выглядеть профессионально в интернете и получать обращения.\n\n"
+        "🌐 Чтобы обсудить проект, нажмите «Заказать сайт»."
+    )
+    back_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⬅️ Назад в меню", callback_data="main_menu")]
+    ])
     try:
-        await callback.message.answer("💼 WebStudio\n\nСоздаём сайты, дизайн и помогаем с цифровыми задачами.\nЧтобы оставить заявку, выбери услугу в меню /start.", reply_markup=main_keyboard())
+        await callback.message.answer_photo(
+            photo="https://images.unsplash.com/photo-1497366754035-f200968a6e72?auto=format&fit=crop&w=1200&q=85",
+            caption=caption,
+            reply_markup=back_keyboard,
+        )
     except Exception as exc:
-        logging.warning("Could not send about message to user_id=%s: %s", callback.from_user.id, type(exc).__name__)
+        logging.warning("Could not send studio photo to user_id=%s: %s", callback.from_user.id, type(exc).__name__)
+        await callback.message.answer(caption, reply_markup=back_keyboard)
+
+@dp.callback_query(F.data == "main_menu")
+async def back_to_main_menu(callback: CallbackQuery):
+    await safe_callback_answer(callback)
+    try:
+        await callback.message.answer(
+            "⬅️ Главное меню. Выбери, что тебя интересует:",
+            reply_markup=main_keyboard(),
+        )
+    except Exception as exc:
+        logging.warning("Could not return to main menu for user_id=%s: %s", callback.from_user.id, type(exc).__name__)
 
 @dp.callback_query(F.data.startswith("service_"))
 async def choose_service(callback: CallbackQuery, state: FSMContext):
