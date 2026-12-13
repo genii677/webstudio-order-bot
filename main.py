@@ -186,6 +186,9 @@ async def cars_page(request):
 async def agency_page(request):
     return web.FileResponse(Path(__file__).parent / "agency.html")
 
+async def dining_page(request):
+    return web.FileResponse(Path(__file__).parent / "dining.html")
+
 async def health(request):
     return web.Response(text="WebStudio bot is running")
 
@@ -226,6 +229,7 @@ app.router.add_get("/portfolio", portfolio_page)
 app.router.add_get("/shop", shop_page)
 app.router.add_get("/cars", cars_page)
 app.router.add_get("/agency", agency_page)
+app.router.add_get("/dining", dining_page)
 app.router.add_post(WEBHOOK_PATH, telegram_webhook)
 app.on_startup.append(on_startup)
 app.on_cleanup.append(on_cleanup)
