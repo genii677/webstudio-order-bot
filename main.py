@@ -278,6 +278,29 @@ async def agency_page(request):
 async def dining_page(request):
     return web.FileResponse(Path(__file__).parent / "dining.html")
 
+DEMO_SITES = {
+    "estate": {"brand":"PRIME ESTATE","title":"Найдите место, которое станет домом.","subtitle":"Подбор недвижимости с вниманием к деталям. Квартиры, дома и инвестиционные объекты.","category":"Недвижимость","photo":"https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1800&q=85","items":["Подбор объектов","Новостройки","Консультация эксперта"]},
+    "fitness": {"brand":"PULSE CLUB","title":"Сильнее с каждым днём.","subtitle":"Тренировки, которые вписываются в твой ритм. Пространство для движения и прогресса.","category":"Фитнес-клуб","photo":"https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1800&q=85","items":["Персональные тренировки","Групповые занятия","Гибкие абонементы"]},
+    "beauty": {"brand":"BEAUTY ROOM","title":"Время для себя.","subtitle":"Профессиональный уход, атмосфера спокойствия и внимание к каждому клиенту.","category":"Студия красоты","photo":"https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1800&q=85","items":["Уход и процедуры","Команда мастеров","Онлайн-запись"]},
+    "travel": {"brand":"WANDER","title":"Мир ближе, чем кажется.","subtitle":"Открой новые места, собери впечатления и отправляйся в путешествие своей мечты.","category":"Туризм","photo":"https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1800&q=85","items":["Авторские маршруты","Подбор тура","Поддержка путешественника"]},
+    "tech": {"brand":"TECHNOVA","title":"Технологии для нового уровня.","subtitle":"Цифровые решения, которые помогают бизнесу работать умнее и быстрее.","category":"IT-компания","photo":"https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1800&q=85","items":["Разработка решений","Интеграции","Техническая поддержка"]},
+    "build": {"brand":"BUILDCRAFT","title":"Создаём пространство будущего.","subtitle":"Надёжные строительные решения, продуманные процессы и качество на каждом этапе.","category":"Строительная компания","photo":"https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=1800&q=85","items":["Строительство","Ремонт и отделка","Проектирование"]}
+}
+
+async def demo_page(request):
+    slug = request.match_info.get("slug", "")
+    item = DEMO_SITES.get(slug)
+    if not item:
+        raise web.HTTPNotFound(text="Демо не найдено")
+    brand = item["brand"]
+    title = item["title"]
+    subtitle = item["subtitle"]
+    category = item["category"]
+    photo = item["photo"]
+    features = "".join(f'<article class="feature"><span>✦</span><h2>{feature}</h2><p>Индивидуальный подход и продуманное решение под вашу задачу.</p></article>' for feature in item["items"])
+    html = f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101116"><title>{brand} — концепт WEBZO</title><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet"><style>*{{box-sizing:border-box}}body{{margin:0;background:#101116;color:#f6f5f2;font-family:Manrope,Arial,sans-serif}}a{{color:inherit;text-decoration:none}}.wrap{{max-width:1180px;margin:auto;padding:0 24px}}nav{{height:78px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff20}}.brand{{font-weight:800;letter-spacing:2px}}.navlink{{font-size:13px;color:#c5c5ce}}.hero{{min-height:580px;display:flex;align-items:center;position:relative;margin:28px 0 70px;border-radius:22px;overflow:hidden;background:linear-gradient(90deg,#101116f2 0%,#101116a8 52%,#10111620 100%),url('{photo}') center/cover}}.copy{{max-width:680px;padding:70px 8%}}.tag{{color:#c8ff6a;text-transform:uppercase;letter-spacing:3px;font-size:11px;font-weight:700}}h1{{font-size:clamp(42px,7vw,82px);line-height:1.04;letter-spacing:-.06em;margin:22px 0}}.sub{{color:#d0d0d5;line-height:1.8;max-width:530px}}.cta{{display:inline-block;background:#c8ff6a;color:#151610;padding:15px 22px;border-radius:30px;font-weight:800;margin-top:22px}}.section{{padding:30px 0 90px}}.section h2{{font-size:clamp(30px,5vw,54px);letter-spacing:-.05em}}.grid{{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}}.feature{{background:#1b1c23;border:1px solid #ffffff12;border-radius:18px;padding:26px;min-height:210px}}.feature span{{color:#c8ff6a;font-size:24px}}.feature h2{{font-size:21px;margin:20px 0 10px}}.feature p{{font-size:13px;color:#b1b1bd;line-height:1.7}}.note{{border-top:1px solid #ffffff20;padding:22px 0 35px;color:#9b9ba6;font-size:12px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}}@media(max-width:700px){{.wrap{{padding:0 16px}}nav{{height:66px}}.hero{{min-height:500px;margin:18px 0 45px;border-radius:14px}}.copy{{padding:40px 24px}}.grid{{grid-template-columns:1fr}}.section{{padding-bottom:55px}}}}@media(prefers-reduced-motion:reduce){{*{{scroll-behavior:auto}}}}</style></head><body><div class="wrap"><nav><a class="brand" href="/demo/{slug}">{brand}</a><a class="navlink" href="/portfolio">← Все демо WEBZO</a></nav><header class="hero"><div class="copy"><div class="tag">{category} · демонстрационный проект</div><h1>{title}</h1><p class="sub">{subtitle}</p><a class="cta" href="https://t.me/WebzoBot">Обсудить похожий сайт ↗</a></div></header><section class="section"><div class="tag">WHAT WE OFFER</div><h2>Продумано для вашей задачи.</h2><div class="grid">{features}</div></section><footer class="note"><span>© {brand} · Концепт-проект WEBZO</span><span>Демо-пример, не реальный клиентский сайт</span></footer></div></body></html>"""
+    return web.Response(text=html, content_type="text/html")
+
 async def health(request):
     return web.Response(text="WEBZO bot is running")
 
@@ -319,6 +342,7 @@ app.router.add_get("/shop", shop_page)
 app.router.add_get("/cars", cars_page)
 app.router.add_get("/agency", agency_page)
 app.router.add_get("/dining", dining_page)
+app.router.add_get("/demo/{slug}", demo_page)
 app.router.add_post(WEBHOOK_PATH, telegram_webhook)
 app.on_startup.append(on_startup)
 app.on_cleanup.append(on_cleanup)
