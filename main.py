@@ -1,13 +1,15 @@
 import os
 import logging
 import asyncio
+import json
+import sqlite3
 from pathlib import Path
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
-from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.fsm.storage.base import BaseStorage, StorageKey
 
 logging.basicConfig(level=logging.INFO)
 BOT_TOKEN = os.getenv("BOT_TOKEN")
@@ -17,7 +19,68 @@ BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://webstudio-order-bot.onrende
 WEBHOOK_PATH = "/telegram/webhook"
 
 bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher(storage=MemoryStorage())
+
+# SQLite FSM storage keeps an in-progress order through a process restart.
+# Set DATA_DIR=/var/data in Render only if a persistent disk is mounted there.
+DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+FSM_DB = DATA_DIR / "webstudio_fsm.sqlite3"
+
+class SQLiteFSMStorage(BaseStorage):
+    def __init__(self, db_path: Path):
+        self.db_path = str(db_path)
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS fsm (key TEXT PRIMARY KEY, state TEXT, data TEXT NOT NULL DEFAULT '{}')"
+            )
+
+    @staticmethod
+    def _key(key: StorageKey) -> str:
+        return ":".join(str(getattr(key, field, "")) for field in (
+            "bot_id", "chat_id", "user_id", "thread_id",
+            "business_connection_id", "destiny"
+        ))
+
+    async def set_state(self, key: StorageKey, state=None) -> None:
+        value = state.state if hasattr(state, "state") else state
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute(
+                "INSERT INTO fsm(key, state, data) VALUES(?, ?, '{}') "
+                "ON CONFLICT(key) DO UPDATE SET state=excluded.state",
+                (self._key(key), value),
+            )
+
+    async def get_state(self, key: StorageKey):
+        with sqlite3.connect(self.db_path) as connection:
+            row = connection.execute("SELECT state FROM fsm WHERE key=?", (self._key(key),)).fetchone()
+        return row[0] if row else None
+
+    async def set_data(self, key: StorageKey, data: dict) -> None:
+        encoded = json.dumps(data, ensure_ascii=False)
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute(
+                "INSERT INTO fsm(key, state, data) VALUES(?, NULL, ?) "
+                "ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+                (self._key(key), encoded),
+            )
+
+    async def get_data(self, key: StorageKey) -> dict:
+        with sqlite3.connect(self.db_path) as connection:
+            row = connection.execute("SELECT data FROM fsm WHERE key=?", (self._key(key),)).fetchone()
+        if not row:
+            return {}
+        try:
+            value = json.loads(row[0])
+            return value if isinstance(value, dict) else {}
+        except (json.JSONDecodeError, TypeError):
+            logging.warning("Invalid FSM data in SQLite; returning empty data")
+            return {}
+
+    async def close(self) -> None:
+        # Connections are opened per operation, so there is nothing persistent to close.
+        return None
+
+dp = Dispatcher(storage=SQLiteFSMStorage(FSM_DB))
 SERVICES = {"site": "🌐 Заказать сайт"}
 
 async def safe_callback_answer(callback: CallbackQuery, text=None, show_alert=False):
