@@ -110,7 +110,7 @@ async def start(message: Message, state: FSMContext):
     logging.info("START received: user_id=%s chat_id=%s message_id=%s chat_type=%s",
                  user_id, chat_id, message.message_id, message.chat.type)
     await state.clear()
-    text = ("👋 Привет! Добро пожаловать в WebStudio!\n\n"
+    text = ("👋 Привет! Добро пожаловать в WEBZO!\n\n"
             "Закажи сайт или посмотри наше портфолио.\n"
             "Выбери действие ниже:")
     try:
@@ -202,7 +202,7 @@ async def get_budget(message: Message, state: FSMContext):
         return
     data = await state.get_data()
     username = f"@{message.from_user.username}" if message.from_user.username else "не указан"
-    text = ("🆕 НОВАЯ ЗАЯВКА WebStudio\n\n"
+    text = ("🆕 НОВАЯ ЗАЯВКА WEBZO\n\n"
             f"🧩 Услуга: {data.get('service', 'не указана')}\n"
             f"👤 Имя: {data.get('name', 'не указано')}\n"
             f"📝 Описание: {data.get('description', 'не указано')}\n"
@@ -242,9 +242,9 @@ async def order_decision(callback: CallbackQuery):
     accepted = decision == "accept"
     status = "✅ ЗАЯВКА ПРИНЯТА" if accepted else "❌ ЗАЯВКА ОТКЛОНЕНА"
     customer_text = (
-        "🎉 Отличные новости! Твоя заявка в WebStudio принята. Мы скоро свяжемся с тобой."
+        "🎉 Отличные новости! Твоя заявка в WEBZO принята. Мы скоро свяжемся с тобой."
         if accepted else
-        "❌ К сожалению, твоя заявка в WebStudio отклонена. Спасибо за обращение."
+        "❌ К сожалению, твоя заявка в WEBZO отклонена. Спасибо за обращение."
     )
     try:
         sent = await bot.send_message(chat_id=customer_id, text=customer_text)
@@ -279,7 +279,7 @@ async def dining_page(request):
     return web.FileResponse(Path(__file__).parent / "dining.html")
 
 async def health(request):
-    return web.Response(text="WebStudio bot is running")
+    return web.Response(text="WEBZO bot is running")
 
 async def telegram_webhook(request):
     try:
@@ -304,7 +304,7 @@ async def on_startup(app):
     logging.info("BOT identity verified: id=%s username=@%s", me.id, me.username)
     logging.info("Telegram webhook registered: %s", webhook_url)
     try:
-        ping = await bot.send_message(ADMIN_ID, "🟢 WebStudio Bot запущен. Отправь /start.")
+        ping = await bot.send_message(ADMIN_ID, "🟢 WEBZO Bot запущен. Отправь /start.")
         logging.info("Admin startup ping delivered: admin_id=%s message_id=%s", ADMIN_ID, ping.message_id)
     except Exception as exc:
         logging.exception("Admin startup ping FAILED: admin_id=%s error=%s", ADMIN_ID, str(exc))
