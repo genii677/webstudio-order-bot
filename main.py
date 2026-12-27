@@ -16,6 +16,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "9081092471"))
 PORT = int(os.getenv("PORT", "10000"))
 BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://webstudio-order-bot.onrender.com")
+BOT_USERNAME = None
 WEBHOOK_PATH = "/telegram/webhook"
 
 bot = Bot(token=BOT_TOKEN)
@@ -25,6 +26,58 @@ bot = Bot(token=BOT_TOKEN)
 DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 FSM_DB = DATA_DIR / "webstudio_fsm.sqlite3"
+
+# Referral data is stored in the same SQLite database as the existing bot state.
+with sqlite3.connect(FSM_DB) as connection:
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS referral_users (
+            user_id INTEGER PRIMARY KEY,
+            username TEXT,
+            full_name TEXT,
+            referrer_id INTEGER,
+            first_seen TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_referral_users_referrer ON referral_users(referrer_id)"
+    )
+
+def register_referral_user(user, start_payload: str = ""):
+    if not user:
+        return
+    referrer_id = None
+    if start_payload.startswith("ref_") and start_payload[4:].isdigit():
+        candidate = int(start_payload[4:])
+        if candidate != user.id:
+            referrer_id = candidate
+    full_name = " ".join(part for part in (user.first_name, user.last_name) if part).strip()
+    with sqlite3.connect(FSM_DB) as connection:
+        cursor = connection.execute(
+            "INSERT OR IGNORE INTO referral_users(user_id, username, full_name) VALUES(?, ?, ?)",
+            (user.id, user.username, full_name),
+        )
+        # Save the inviter only on the user's first-ever /start.
+        if cursor.rowcount == 1 and referrer_id is not None:
+            connection.execute(
+                "UPDATE referral_users SET referrer_id=? WHERE user_id=?",
+                (referrer_id, user.id),
+            )
+
+def get_referrer_label(user_id: int) -> str:
+    with sqlite3.connect(FSM_DB) as connection:
+        row = connection.execute(
+            "SELECT referrer_id FROM referral_users WHERE user_id=?", (user_id,)
+        ).fetchone()
+        if not row or not row[0]:
+            return "Без приглашения"
+        inviter = connection.execute(
+            "SELECT username, full_name FROM referral_users WHERE user_id=?", (row[0],)
+        ).fetchone()
+    if inviter and inviter[0]:
+        return f"@{inviter[0]} (ID: {row[0]})"
+    if inviter and inviter[1]:
+        return f"{inviter[1]} (ID: {row[0]})"
+    return f"Telegram ID {row[0]}"
 
 class SQLiteFSMStorage(BaseStorage):
     def __init__(self, db_path: Path):
@@ -96,6 +149,7 @@ def main_keyboard():
         [InlineKeyboardButton(text="🗂 Портфолио", url=f"{BASE_URL}/portfolio")],
         [InlineKeyboardButton(text="⭐ Отзывы", url="https://t.me/webzo_feedback")],
         [InlineKeyboardButton(text="ℹ️ О студии", callback_data="about")],
+        [InlineKeyboardButton(text="👥 Пригласить друга", callback_data="invite_friend")],
     ])
 
 class OrderState(StatesGroup):
@@ -110,6 +164,9 @@ async def start(message: Message, state: FSMContext):
     logging.info("START received: user_id=%s chat_id=%s message_id=%s chat_type=%s",
                  user_id, chat_id, message.message_id, message.chat.type)
     await state.clear()
+    parts = (message.text or "").split(maxsplit=1)
+    start_payload = parts[1].strip() if len(parts) > 1 else ""
+    register_referral_user(message.from_user, start_payload)
     text = ("👋 Привет! Добро пожаловать в WEBZO!\n\n"
             "Закажи сайт или посмотри наше портфолио.\n"
             "Выбери действие ниже:")
@@ -127,6 +184,25 @@ async def start(message: Message, state: FSMContext):
             logging.info("START fallback SENT: chat_id=%s sent_message_id=%s", chat_id, sent.message_id)
         except Exception as fallback_exc:
             logging.exception("START fallback FAILED: chat_id=%s error=%s", chat_id, str(fallback_exc))
+
+@dp.callback_query(F.data == "invite_friend")
+async def invite_friend(callback: CallbackQuery):
+    await safe_callback_answer(callback)
+    if not BOT_USERNAME:
+        await callback.message.answer("Ссылка пока загружается. Попробуй ещё раз через минуту.")
+        return
+    link = f"https://t.me/{BOT_USERNAME}?start=ref_{callback.from_user.id}"
+    invite_text = (
+        "👥 Пригласи друга в WEBZO!\\n\\n"
+        "Поделись своей персональной ссылкой. Если друг перейдёт по ней и отправит заявку на сайт, "
+        "в заявке появится отметка, что он пришёл от тебя.\\n\\n"
+        f"🔗 Твоя ссылка:\\n{link}"
+    )
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Открыть ссылку", url=link)],
+        [InlineKeyboardButton(text="⬅️ Назад в меню", callback_data="main_menu")],
+    ])
+    await callback.message.answer(invite_text, reply_markup=keyboard)
 
 @dp.callback_query(F.data == "about")
 async def about(callback: CallbackQuery):
@@ -207,7 +283,8 @@ async def get_budget(message: Message, state: FSMContext):
             f"👤 Имя: {data.get('name', 'не указано')}\n"
             f"📝 Описание: {data.get('description', 'не указано')}\n"
             f"💰 Бюджет: {message.text.strip()[:300]}\n"
-            f"🆔 Telegram ID: {message.from_user.id}\n📨 Username: {username}")
+            f"🆔 Telegram ID: {message.from_user.id}\n📨 Username: {username}\n\n"
+            f"👥 Пришёл от: {get_referrer_label(message.from_user.id)}")
     kb = InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="✅ Принять", callback_data=f"order_decision_accept_{message.from_user.id}"),
         InlineKeyboardButton(text="❌ Отклонить", callback_data=f"order_decision_reject_{message.from_user.id}")]])
@@ -318,6 +395,8 @@ async def on_startup(app):
     # Render web service runs a single webhook receiver. Avoid getUpdates polling,
     # which can collide during deploy rollouts when old/new instances overlap.
     me = await bot.get_me()
+    global BOT_USERNAME
+    BOT_USERNAME = me.username
     webhook_url = f"{BASE_URL}{WEBHOOK_PATH}"
     await bot.set_webhook(
         url=webhook_url,
