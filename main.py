@@ -193,10 +193,10 @@ async def invite_friend(callback: CallbackQuery):
         return
     link = f"https://t.me/{BOT_USERNAME}?start=ref_{callback.from_user.id}"
     invite_text = (
-        "👥 Пригласи друга в WEBZO!\\n\\n"
+        "👥 Пригласи друга в WEBZO!\n\n"
         "Поделись своей персональной ссылкой. Если друг перейдёт по ней и отправит заявку на сайт, "
-        "в заявке появится отметка, что он пришёл от тебя.\\n\\n"
-        f"🔗 Твоя ссылка:\\n{link}"
+        "в заявке появится отметка, что он пришёл от тебя.\n\n"
+        f"🔗 Твоя ссылка:\n{link}"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Открыть ссылку", url=link)],
