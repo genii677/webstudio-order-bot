@@ -268,7 +268,7 @@ async def get_description(message: Message, state: FSMContext):
         await message.answer("Напиши описание текстом.")
         return
     await state.update_data(description=message.text.strip()[:3000])
-    await message.answer("💰 Какой у тебя бюджет? (можно написать «пока не знаю»)")
+    await message.answer("💰 Какой у тебя бюджет в долларах США ($)? Например: 100 или 300–500. Если пока не знаешь — так и напиши.")
     await state.set_state(OrderState.budget)
 
 @dp.message(OrderState.budget)
@@ -277,12 +277,15 @@ async def get_budget(message: Message, state: FSMContext):
         await message.answer("Напиши бюджет текстом.")
         return
     data = await state.get_data()
+    budget = message.text.strip()[:300]
+    if budget.lower() not in ("пока не знаю", "не знаю", "без бюджета") and "$" not in budget and "usd" not in budget.lower():
+        budget += " USD ($)"
     username = f"@{message.from_user.username}" if message.from_user.username else "не указан"
     text = ("🆕 НОВАЯ ЗАЯВКА WEBZO\n\n"
             f"🧩 Услуга: {data.get('service', 'не указана')}\n"
             f"👤 Имя: {data.get('name', 'не указано')}\n"
             f"📝 Описание: {data.get('description', 'не указано')}\n"
-            f"💰 Бюджет: {message.text.strip()[:300]}\n"
+            f"💰 Бюджет: {budget}\n"
             f"🆔 Telegram ID: {message.from_user.id}\n📨 Username: {username}\n\n"
             f"👥 Пришёл от: {get_referrer_label(message.from_user.id)}")
     kb = InlineKeyboardMarkup(inline_keyboard=[[
